@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#00A8E8" />
+      <stop offset="100%" stop-color="#0066CC" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#06142E" />
+  <rect x="3" y="3" width="58" height="58" rx="12" fill="#0B1F42" stroke="url(#g)" stroke-width="2.5" />
+  <path d="M10 34c5-11 16-17 28-17 7 0 13 2 16 6-5-2-10-3-16-2.5-9.5 0.7-17 5-22 13.5H10z" fill="url(#g)" />
+  <text x="32" y="40" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-style="italic" font-size="22">MN</text>
+  <rect x="13" y="46" width="38" height="4" rx="2" fill="#FFD100" />
+</svg>
