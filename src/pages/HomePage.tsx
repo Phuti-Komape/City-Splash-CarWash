@@ -313,40 +313,64 @@ export const HomePage: React.FC = () => {
         )}
       </section>
 
-      {/* Additional Services Strip */}
-      {!loading && data.additionalServices.length > 0 && (
-        <section className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/35 p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Wrench className="w-5 h-5 text-[#FFD100]" />
-              <h2 className="text-lg font-extrabold text-white">
-                Additional Detailing &amp; Interior Care
-              </h2>
-            </div>
-            <Link
-              to="/book"
-              className="text-xs font-extrabold text-[#00A8E8] hover:text-[#FFD100]"
-            >
-              Add to booking →
-            </Link>
+      {/* Additional Services — Full List */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-3 flex-wrap">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFD100] text-[#06142E] px-3 py-0.5 text-[11px] font-black tracking-wide mb-1.5">
+              <Wrench className="w-3.5 h-3.5" />
+              ADDITIONAL SERVICES
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+              Interior Care, Engine Wash &amp; Full Detailing
+            </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <Link
+            to="/book"
+            className="text-xs sm:text-sm font-bold text-[#00A8E8] hover:text-[#FFD100] inline-flex items-center gap-1"
+          >
+            <span>Add to booking</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <TableSkeleton rows={4} />
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {data.additionalServices.map((svc) => (
               <div
                 key={svc.id}
-                className="rounded-xl bg-[#06142E]/75 border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/30 hover:border-[#FFD100]/60 p-4 flex flex-col justify-between gap-3 transition-colors"
               >
-                <span className="text-xs sm:text-sm font-bold text-white">
-                  {svc.service_name}
-                </span>
-                <span className="text-sm font-black text-[#FFD100] tabular-nums shrink-0">
-                  {formatRand(svc.price)}
-                </span>
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm sm:text-base font-extrabold text-white">
+                      {svc.service_name}
+                    </h3>
+                    <span className="text-base sm:text-lg font-black text-[#FFD100] tabular-nums shrink-0">
+                      {formatRand(svc.price)}
+                    </span>
+                  </div>
+                  {svc.description && (
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      {svc.description}
+                    </p>
+                  )}
+                </div>
+
+                <Link
+                  to={`/book?addonId=${svc.id}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#06142E] hover:bg-[#00A8E8] border border-[#00A8E8]/40 text-xs font-extrabold text-[#38BDF8] hover:text-[#06142E] transition-colors"
+                >
+                  <span>Book with this add-on</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               </div>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Trust & Why Choose MN WASHOUSE */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">

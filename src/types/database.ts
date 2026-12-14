@@ -105,6 +105,9 @@ export interface PublicCatalogData {
   additionalServices: AdditionalService[];
   specialPackages: SpecialPackage[];
   settings: BusinessSettings | null;
+  vehiclesFromDb: boolean;
+  packagesFromDb: boolean;
+  addonsFromDb: boolean;
 }
 
 export interface BookingSubmissionInput {
@@ -112,9 +115,11 @@ export interface BookingSubmissionInput {
   customerPhone: string;
   customerEmail?: string;
   vehicle: VehicleWashPrice;
+  vehiclesFromDb: boolean;
   selectionMode: 'wash-tier' | 'special-package';
   washTier: WashTier | null;
   selectedPackage: SpecialPackage | null;
+  packagesFromDb: boolean;
   selectedAddons: AdditionalService[];
   isHouseCall: boolean;
   houseCallFee: number;

@@ -29,6 +29,7 @@ import { useToast } from '../context/toastStore';
 import {
   fetchAdminBookings,
   fetchAdminCatalog,
+  seedOfficialCatalogInSupabase,
   updateAdditionalService,
   updateAdminBookingStatus,
   updateHouseCallFee,
@@ -189,6 +190,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       );
     } finally {
       setUpdatingBookingId(null);
+    }
+  };
+
+  const handleSeedOfficialCatalog = async () => {
+    setSavingKey('seed-catalog');
+    try {
+      await seedOfficialCatalogInSupabase();
+      await loadCatalog();
+      showToast(
+        'Official MN WASHOUSE price list seeded into Supabase!',
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Could not seed prices. Check Supabase RLS policies.',
+        'error'
+      );
+    } finally {
+      setSavingKey(null);
     }
   };
 
@@ -716,6 +738,37 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <TableSkeleton rows={6} />
             ) : (
               <>
+                {(vehicles.length === 0 ||
+                  packages.length === 0 ||
+                  addons.length === 0 ||
+                  !settings) && (
+                  <div className="rounded-2xl bg-[#0066CC]/25 border border-[#00A8E8] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm sm:text-base font-extrabold text-white">
+                        Seed Official MN WASHOUSE Price List to Supabase
+                      </h2>
+                      <p className="text-xs text-blue-100 mt-0.5">
+                        One or more pricing tables in Supabase are currently empty.
+                        Populate all 9 vehicle wash tiers, 3 special packages, 7
+                        additional services, and the R30 House Call fee in one click.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingKey === 'seed-catalog'}
+                      onClick={() => void handleSeedOfficialCatalog()}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FFD100] hover:bg-[#FACC15] text-[#06142E] text-xs font-black shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {savingKey === 'seed-catalog' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      <span>Load Official Prices</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* House Call Fee Manager */}
                 <div className="rounded-2xl bg-[#0B1F42] border border-[#FFD100]/45 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                   <div className="space-y-1">

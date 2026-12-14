@@ -214,7 +214,7 @@ export const ServicesPage: React.FC = () => {
             {data.additionalServices.map((svc) => (
               <div
                 key={svc.id}
-                className="rounded-2xl bg-[#0B1F42] border border-white/15 p-4 flex items-center justify-between gap-3"
+                className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/30 hover:border-[#FFD100]/60 p-4 flex items-center justify-between gap-3 transition-colors"
               >
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-extrabold text-white">
@@ -226,9 +226,17 @@ export const ServicesPage: React.FC = () => {
                     </p>
                   )}
                 </div>
-                <span className="text-base sm:text-lg font-black text-[#FFD100] tabular-nums shrink-0">
-                  {formatRand(svc.price)}
-                </span>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-base sm:text-lg font-black text-[#FFD100] tabular-nums">
+                    {formatRand(svc.price)}
+                  </span>
+                  <Link
+                    to={`/book?addonId=${svc.id}`}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#00A8E8]/20 hover:bg-[#00A8E8] text-[#38BDF8] hover:text-[#06142E] text-xs font-extrabold transition-colors"
+                  >
+                    Add
+                  </Link>
+                </div>
               </div>
             ))}
           </div>

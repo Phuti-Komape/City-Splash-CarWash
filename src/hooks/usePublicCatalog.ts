@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchPublicCatalog } from '../lib/api';
+import { fetchPublicCatalog, getFallbackPublicCatalog } from '../lib/api';
 import { PublicCatalogData } from '../types/database';
 
 interface UsePublicCatalogState {
@@ -9,15 +9,10 @@ interface UsePublicCatalogState {
   refetch: () => Promise<void>;
 }
 
-const EMPTY_CATALOG: PublicCatalogData = {
-  vehiclePrices: [],
-  additionalServices: [],
-  specialPackages: [],
-  settings: null,
-};
-
 export function usePublicCatalog(): UsePublicCatalogState {
-  const [data, setData] = useState<PublicCatalogData>(EMPTY_CATALOG);
+  const [data, setData] = useState<PublicCatalogData>(() =>
+    getFallbackPublicCatalog()
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,12 +22,10 @@ export function usePublicCatalog(): UsePublicCatalogState {
     try {
       const catalog = await fetchPublicCatalog();
       setData(catalog);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load MN WASHOUSE prices right now.'
-      );
+    } catch {
+      // Keep the official MN WASHOUSE default catalog visible even if network fails
+      setData(getFallbackPublicCatalog());
+      setError(null);
     } finally {
       setLoading(false);
     }

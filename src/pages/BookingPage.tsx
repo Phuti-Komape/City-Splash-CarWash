@@ -88,6 +88,7 @@ export const BookingPage: React.FC = () => {
     const qVehicleId = searchParams.get('vehicleId');
     const qTier = searchParams.get('tier');
     const qPackageId = searchParams.get('packageId');
+    const qAddonId = searchParams.get('addonId');
 
     if (qVehicleId && data.vehiclePrices.some((v) => String(v.id) === qVehicleId)) {
       setVehicleId(qVehicleId);
@@ -109,7 +110,26 @@ export const BookingPage: React.FC = () => {
     } else if (!packageId && data.specialPackages.length > 0) {
       setPackageId(String(data.specialPackages[0].id));
     }
-  }, [data.vehiclePrices, data.specialPackages, searchParams, vehicleId, packageId]);
+
+    if (qAddonId) {
+      const parsedAddonId = Number(qAddonId);
+      if (
+        Number.isFinite(parsedAddonId) &&
+        data.additionalServices.some((a) => a.id === parsedAddonId)
+      ) {
+        setSelectedAddonIds((prev) =>
+          prev.includes(parsedAddonId) ? prev : [...prev, parsedAddonId]
+        );
+      }
+    }
+  }, [
+    data.vehiclePrices,
+    data.specialPackages,
+    data.additionalServices,
+    searchParams,
+    vehicleId,
+    packageId,
+  ]);
 
   const selectedVehicle = useMemo(
     () => data.vehiclePrices.find((v) => String(v.id) === vehicleId) ?? null,
@@ -256,9 +276,11 @@ export const BookingPage: React.FC = () => {
         customerPhone,
         customerEmail,
         vehicle: selectedVehicle,
+        vehiclesFromDb: data.vehiclesFromDb,
         selectionMode,
         washTier: selectionMode === 'wash-tier' ? washTier : null,
         selectedPackage: selectionMode === 'special-package' ? selectedPackage : null,
+        packagesFromDb: data.packagesFromDb,
         selectedAddons,
         isHouseCall,
         houseCallFee,

@@ -1,4 +1,10 @@
 import {
+  DEFAULT_ADDITIONAL_SERVICES,
+  DEFAULT_BUSINESS_SETTINGS,
+  DEFAULT_SPECIAL_PACKAGES,
+  DEFAULT_VEHICLE_WASH_PRICES,
+} from '../data/defaultCatalog';
+import {
   AdditionalService,
   AdminUser,
   BookingConfirmationSummary,
@@ -25,13 +31,30 @@ function assertSupabaseReady(): void {
   }
 }
 
+export function getFallbackPublicCatalog(): PublicCatalogData {
+  return {
+    vehiclePrices: DEFAULT_VEHICLE_WASH_PRICES,
+    additionalServices: DEFAULT_ADDITIONAL_SERVICES,
+    specialPackages: DEFAULT_SPECIAL_PACKAGES,
+    settings: DEFAULT_BUSINESS_SETTINGS,
+    vehiclesFromDb: false,
+    packagesFromDb: false,
+    addonsFromDb: false,
+  };
+}
+
 /**
  * PUBLIC CUSTOMER API
- * Only reads active services, wash prices, special packages, and public business settings.
+ * Reads live active services, wash prices, special packages, and business settings
+ * from Supabase. If any Supabase catalog table is not yet seeded, gracefully falls
+ * back to the official MN WASHOUSE Polokwane price list so customers always see
+ * all services and pricing immediately.
  * NEVER reads `bookings` or `admin_users`.
  */
 export async function fetchPublicCatalog(): Promise<PublicCatalogData> {
-  assertSupabaseReady();
+  if (!isSupabaseConfigured) {
+    return getFallbackPublicCatalog();
+  }
 
   const [vehiclesRes, addonsRes, packagesRes, settingsRes] = await Promise.all([
     supabase
@@ -58,41 +81,51 @@ export async function fetchPublicCatalog(): Promise<PublicCatalogData> {
       .maybeSingle(),
   ]);
 
-  if (vehiclesRes.error) {
-    throw new Error('Could not load vehicle wash prices. Please try again.');
-  }
-  if (addonsRes.error) {
-    throw new Error('Could not load additional services. Please try again.');
-  }
-  if (packagesRes.error) {
-    throw new Error('Could not load special packages. Please try again.');
-  }
-  if (settingsRes.error) {
-    throw new Error('Could not load business settings. Please try again.');
+  if (
+    vehiclesRes.error ||
+    addonsRes.error ||
+    packagesRes.error ||
+    settingsRes.error
+  ) {
+    return getFallbackPublicCatalog();
   }
 
+  const dbVehicles = (vehiclesRes.data ?? []).map((v) => ({
+    ...v,
+    basic_wash_price: Number(v.basic_wash_price),
+    full_wash_price: Number(v.full_wash_price),
+  }));
+
+  const dbAddons = (addonsRes.data ?? []).map((a) => ({
+    ...a,
+    price: Number(a.price),
+  }));
+
+  const dbPackages = (packagesRes.data ?? []).map((p) => ({
+    ...p,
+    price: Number(p.price),
+  }));
+
+  const dbSettings: BusinessSettings | null = settingsRes.data
+    ? {
+        ...settingsRes.data,
+        house_call_fee: Number(
+          settingsRes.data.house_call_fee ?? BRAND_DEFAULTS.defaultHouseCallFee
+        ),
+      }
+    : null;
+
   return {
-    vehiclePrices: (vehiclesRes.data ?? []).map((v) => ({
-      ...v,
-      basic_wash_price: Number(v.basic_wash_price),
-      full_wash_price: Number(v.full_wash_price),
-    })),
-    additionalServices: (addonsRes.data ?? []).map((a) => ({
-      ...a,
-      price: Number(a.price),
-    })),
-    specialPackages: (packagesRes.data ?? []).map((p) => ({
-      ...p,
-      price: Number(p.price),
-    })),
-    settings: settingsRes.data
-      ? {
-          ...settingsRes.data,
-          house_call_fee: Number(
-            settingsRes.data.house_call_fee ?? BRAND_DEFAULTS.defaultHouseCallFee
-          ),
-        }
-      : null,
+    vehiclePrices:
+      dbVehicles.length > 0 ? dbVehicles : DEFAULT_VEHICLE_WASH_PRICES,
+    additionalServices:
+      dbAddons.length > 0 ? dbAddons : DEFAULT_ADDITIONAL_SERVICES,
+    specialPackages:
+      dbPackages.length > 0 ? dbPackages : DEFAULT_SPECIAL_PACKAGES,
+    settings: dbSettings ?? DEFAULT_BUSINESS_SETTINGS,
+    vehiclesFromDb: dbVehicles.length > 0,
+    packagesFromDb: dbPackages.length > 0,
+    addonsFromDb: dbAddons.length > 0,
   };
 }
 
@@ -116,8 +149,10 @@ export async function submitCustomerBooking(
   if (input.selectionMode === 'special-package' && input.selectedPackage) {
     primarySelectionLabel = input.selectedPackage.package_name;
     primarySelectionPrice = Number(input.selectedPackage.price);
-    packageIdValue = input.selectedPackage.id;
-    washTierValue = null;
+    packageIdValue = input.packagesFromDb ? input.selectedPackage.id : null;
+    washTierValue = input.packagesFromDb
+      ? null
+      : input.selectedPackage.package_name;
   } else if (input.washTier === 'Full Wash') {
     primarySelectionLabel = 'Full Wash';
     primarySelectionPrice = Number(input.vehicle.full_wash_price);
@@ -135,7 +170,21 @@ export async function submitCustomerBooking(
   const effectiveHouseCallFee = input.isHouseCall ? Number(input.houseCallFee) : 0;
   const totalAmount = primarySelectionPrice + addonsTotal + effectiveHouseCallFee;
 
-  const encodedNotes = encodeNotesWithAddons(input.notes, input.selectedAddons);
+  const vehicleTypeLabel = input.vehicle.examples
+    ? `${input.vehicle.vehicle_type} (${input.vehicle.examples})`
+    : input.vehicle.vehicle_type;
+
+  const notePrefix = !input.vehiclesFromDb
+    ? `Vehicle: ${vehicleTypeLabel} | Selection: ${primarySelectionLabel}`
+    : '';
+  const combinedBaseNotes = [notePrefix, input.notes.trim()]
+    .filter(Boolean)
+    .join(' — ');
+  const encodedNotes = encodeNotesWithAddons(
+    combinedBaseNotes,
+    input.selectedAddons
+  );
+
   const effectiveAddress = input.isHouseCall
     ? input.serviceAddress.trim()
     : BRAND_DEFAULTS.washBayAddress;
@@ -145,7 +194,7 @@ export async function submitCustomerBooking(
     customer_name: input.customerName.trim(),
     customer_phone: input.customerPhone.trim(),
     customer_email: input.customerEmail?.trim() || null,
-    vehicle_type_id: input.vehicle.id,
+    vehicle_type_id: input.vehiclesFromDb ? input.vehicle.id : null,
     wash_tier: washTierValue,
     package_id: packageIdValue,
     is_house_call: input.isHouseCall,
@@ -159,13 +208,9 @@ export async function submitCustomerBooking(
 
   if (error) {
     throw new Error(
-      'Unable to submit your booking right now. Please check your connection or WhatsApp 067 200 3883.'
+      'Unable to save your booking right now. Please try again or WhatsApp 067 200 3883.'
     );
   }
-
-  const vehicleTypeLabel = input.vehicle.examples
-    ? `${input.vehicle.vehicle_type} (${input.vehicle.examples})`
-    : input.vehicle.vehicle_type;
 
   return {
     bookingReference,
@@ -192,7 +237,6 @@ export async function submitCustomerBooking(
 
 /**
  * ADMIN AUTH & ROLE VERIFICATION
- * Checks that the active session user exists in `admin_users` (`user_id = session.user.id`).
  */
 export async function verifyAdminUser(userId: string): Promise<AdminUser | null> {
   assertSupabaseReady();
@@ -302,20 +346,26 @@ export async function fetchAdminCatalog(): Promise<PublicCatalogData> {
     throw new Error('Could not load pricing catalog from Supabase.');
   }
 
+  const dbVehicles = (vehiclesRes.data ?? []).map((v) => ({
+    ...v,
+    basic_wash_price: Number(v.basic_wash_price),
+    full_wash_price: Number(v.full_wash_price),
+  }));
+
+  const dbAddons = (addonsRes.data ?? []).map((a) => ({
+    ...a,
+    price: Number(a.price),
+  }));
+
+  const dbPackages = (packagesRes.data ?? []).map((p) => ({
+    ...p,
+    price: Number(p.price),
+  }));
+
   return {
-    vehiclePrices: (vehiclesRes.data ?? []).map((v) => ({
-      ...v,
-      basic_wash_price: Number(v.basic_wash_price),
-      full_wash_price: Number(v.full_wash_price),
-    })),
-    additionalServices: (addonsRes.data ?? []).map((a) => ({
-      ...a,
-      price: Number(a.price),
-    })),
-    specialPackages: (packagesRes.data ?? []).map((p) => ({
-      ...p,
-      price: Number(p.price),
-    })),
+    vehiclePrices: dbVehicles,
+    additionalServices: dbAddons,
+    specialPackages: dbPackages,
     settings: settingsRes.data
       ? {
           ...settingsRes.data,
@@ -324,7 +374,70 @@ export async function fetchAdminCatalog(): Promise<PublicCatalogData> {
           ),
         }
       : null,
+    vehiclesFromDb: dbVehicles.length > 0,
+    packagesFromDb: dbPackages.length > 0,
+    addonsFromDb: dbAddons.length > 0,
   };
+}
+
+/**
+ * Admin 1-Click Seed: populates any empty catalog tables in Supabase with the
+ * official MN WASHOUSE Polokwane price list so admins can edit them live.
+ */
+export async function seedOfficialCatalogInSupabase(): Promise<void> {
+  assertSupabaseReady();
+
+  const current = await fetchAdminCatalog();
+
+  if (!current.settings) {
+    const { error } = await supabase.from('business_settings').insert({
+      business_name: DEFAULT_BUSINESS_SETTINGS.business_name,
+      slogan: DEFAULT_BUSINESS_SETTINGS.slogan,
+      sub_tagline: DEFAULT_BUSINESS_SETTINGS.sub_tagline,
+      house_call_fee: DEFAULT_BUSINESS_SETTINGS.house_call_fee,
+      location: DEFAULT_BUSINESS_SETTINGS.location,
+      phone_whatsapp: DEFAULT_BUSINESS_SETTINGS.phone_whatsapp,
+      email: DEFAULT_BUSINESS_SETTINGS.email,
+    });
+    if (error) throw new Error('Could not seed business_settings.');
+  }
+
+  if (current.vehiclePrices.length === 0) {
+    const { error } = await supabase.from('vehicle_wash_prices').insert(
+      DEFAULT_VEHICLE_WASH_PRICES.map((v) => ({
+        vehicle_type: v.vehicle_type,
+        examples: v.examples,
+        basic_wash_price: v.basic_wash_price,
+        full_wash_price: v.full_wash_price,
+        is_active: true,
+      }))
+    );
+    if (error) throw new Error('Could not seed vehicle_wash_prices.');
+  }
+
+  if (current.additionalServices.length === 0) {
+    const { error } = await supabase.from('additional_services').insert(
+      DEFAULT_ADDITIONAL_SERVICES.map((a) => ({
+        service_name: a.service_name,
+        description: a.description,
+        price: a.price,
+        is_active: true,
+      }))
+    );
+    if (error) throw new Error('Could not seed additional_services.');
+  }
+
+  if (current.specialPackages.length === 0) {
+    const { error } = await supabase.from('special_packages').insert(
+      DEFAULT_SPECIAL_PACKAGES.map((p) => ({
+        package_name: p.package_name,
+        included_services: p.included_services,
+        price: p.price,
+        is_active: true,
+      }))
+    );
+    if (error) throw new Error('Could not seed special_packages.');
+  }
 }
 
 export async function updateVehicleWashPrice(
