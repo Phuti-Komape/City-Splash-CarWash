@@ -2,14 +2,17 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Home,
   Loader2,
   MapPin,
   Navigation,
 } from 'lucide-react';
+import { MN_WASHOUSE_INFO } from '../data/services';
 import { BlockedSlot, Booking, GpsCoords } from '../types';
 import {
   buildGoogleMapsLink,
@@ -23,12 +26,14 @@ interface ScheduleLocationStepProps {
   totalDurationMins: number;
   bookings: Booking[];
   blockedSlots: BlockedSlot[];
+  isHouseCall: boolean;
   selectedDate: string;
   selectedStartTime: string;
   streetAddress: string;
   complexName: string;
   suburb: string;
   gpsCoords: GpsCoords | null;
+  onToggleHouseCall: (enabled: boolean) => void;
   onChangeDate: (date: string) => void;
   onChangeTime: (startTime: string, endTime: string) => void;
   onChangeAddress: (fields: {
@@ -45,12 +50,14 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
   totalDurationMins,
   bookings,
   blockedSlots,
+  isHouseCall,
   selectedDate,
   selectedStartTime,
   streetAddress,
   complexName,
   suburb,
   gpsCoords,
+  onToggleHouseCall,
   onChangeDate,
   onChangeTime,
   onChangeAddress,
@@ -63,13 +70,26 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const days = useMemo(
-    () => getNext14DaysAvailability(totalDurationMins, bookings, blockedSlots),
-    [totalDurationMins, bookings, blockedSlots]
+    () =>
+      getNext14DaysAvailability(
+        totalDurationMins,
+        bookings,
+        blockedSlots,
+        isHouseCall
+      ),
+    [totalDurationMins, bookings, blockedSlots, isHouseCall]
   );
 
   const daySlots = useMemo(
-    () => computeDayTimeSlots(selectedDate, totalDurationMins, bookings, blockedSlots),
-    [selectedDate, totalDurationMins, bookings, blockedSlots]
+    () =>
+      computeDayTimeSlots(
+        selectedDate,
+        totalDurationMins,
+        bookings,
+        blockedSlots,
+        isHouseCall
+      ),
+    [selectedDate, totalDurationMins, bookings, blockedSlots, isHouseCall]
   );
 
   const availableSlotsCount = daySlots.filter((s) => s.available).length;
@@ -81,7 +101,7 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
     setGeoError(null);
     if (!('geolocation' in navigator)) {
       setGeoError(
-        'GPS location is not supported on this browser. Please enter your street address below.'
+        'GPS location is not supported on this browser. Please enter your Polokwane street address below.'
       );
       return;
     }
@@ -100,11 +120,11 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
           setGeoError(
-            'Location permission was denied. You can still enter your street address and suburb manually.'
+            'Location permission was denied. You can still type your Polokwane street address and suburb below.'
           );
         } else {
           setGeoError(
-            'Could not capture GPS coordinates right now. Please type your street address and suburb.'
+            'Could not capture GPS coordinates right now. Please enter your street address and suburb.'
           );
         }
       },
@@ -120,9 +140,9 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
       setValidationError('Please select an available time slot to continue.');
       return;
     }
-    if (!streetAddress.trim() || !suburb.trim()) {
+    if (isHouseCall && (!streetAddress.trim() || !suburb.trim())) {
       setValidationError(
-        'Please enter both your Street Address and Suburb so our mobile team can dispatch to you.'
+        'Please enter both your Street Address and Suburb in Polokwane for your House Call.'
       );
       return;
     }
@@ -132,21 +152,221 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
 
   return (
     <section className="space-y-5 animate-slide-up">
+      {/* Service Location Mode: Wash Bay vs +R30 House Call */}
+      <div className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/35 p-4 sm:p-5 space-y-3.5">
+        <div className="flex items-center gap-2">
+          <MapPin className="w-5 h-5 text-[#FFD100]" />
+          <h2 className="text-base sm:text-lg font-extrabold text-white">
+            Where Should We Wash Your Vehicle?
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              onToggleHouseCall(false);
+              setValidationError(null);
+            }}
+            className={`text-left rounded-xl border-2 p-3.5 transition-all cursor-pointer ${
+              !isHouseCall
+                ? 'bg-[#0066CC]/30 border-[#00A8E8] shadow-sm'
+                : 'bg-[#06142E]/70 border-white/10 hover:border-white/25'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-sm text-white">
+                <Building2 className="w-4 h-4 text-[#00A8E8]" />
+                Visit MN WASHOUSE Bay
+              </span>
+              <span className="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                R0 Extra
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 mt-1">
+              {MN_WASHOUSE_INFO.locationDetail}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onToggleHouseCall(true);
+              setValidationError(null);
+            }}
+            className={`text-left rounded-xl border-2 p-3.5 transition-all cursor-pointer ${
+              isHouseCall
+                ? 'bg-[#0066CC]/35 border-[#FFD100] shadow-sm'
+                : 'bg-[#06142E]/70 border-white/10 hover:border-[#FFD100]/50'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-sm text-white">
+                <Home className="w-4 h-4 text-[#FFD100]" />
+                House Call (We Come to You)
+              </span>
+              <span className="rounded-full bg-[#FFD100] px-2 py-0.5 text-[10px] font-black text-[#06142E]">
+                +R{MN_WASHOUSE_INFO.houseCallFee}
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 mt-1">
+              Mobile service at your home, office, or any location in Polokwane.
+            </p>
+          </button>
+        </div>
+
+        {!isHouseCall ? (
+          <div className="rounded-xl bg-[#06142E]/80 border border-[#00A8E8]/25 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <div className="text-slate-200">
+              <span className="font-extrabold text-white">Our Location: </span>
+              {MN_WASHOUSE_INFO.locationDetail}
+            </div>
+            <a
+              href={buildGoogleMapsLink('Polokwane Town Centre, Limpopo')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-bold text-[#FFD100] hover:underline shrink-0"
+            >
+              <span>Open in Google Maps</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        ) : (
+          <div className="space-y-3.5 pt-2 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <p className="text-xs font-semibold text-[#93C5FD]">
+                Enter your Polokwane address or drop a GPS pin for our mobile team:
+              </p>
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                disabled={locating}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFD100] hover:bg-[#FACC15] text-[#06142E] text-xs font-extrabold transition-colors cursor-pointer shrink-0 disabled:opacity-70"
+              >
+                {locating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Navigation className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {locating ? 'Getting GPS Pin...' : 'Use My Current GPS Location'}
+                </span>
+              </button>
+            </div>
+
+            {geoError && (
+              <div className="rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 text-xs font-medium text-amber-200">
+                {geoError}
+              </div>
+            )}
+
+            {gpsCoords && (
+              <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-emerald-200 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    GPS Pin captured ({gpsCoords.lat}, {gpsCoords.lng})
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <a
+                    href={buildGoogleMapsLink('', gpsCoords)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-[#FFD100] hover:underline"
+                  >
+                    <span>Preview Pin</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onChangeGpsCoords(null)}
+                    className="font-bold text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="street-address"
+                  className="block text-xs font-bold text-slate-200 mb-1"
+                >
+                  Street Address <span className="text-[#FFD100]">*</span>
+                </label>
+                <input
+                  id="street-address"
+                  type="text"
+                  value={streetAddress}
+                  onChange={(e) => {
+                    onChangeAddress({ streetAddress: e.target.value });
+                    setValidationError(null);
+                  }}
+                  placeholder="e.g., 14 Marshall Street"
+                  className="w-full rounded-xl border border-white/20 bg-[#06142E] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/30"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="complex-name"
+                  className="block text-xs font-bold text-slate-200 mb-1"
+                >
+                  Complex / Estate / Office Park
+                </label>
+                <input
+                  id="complex-name"
+                  type="text"
+                  value={complexName}
+                  onChange={(e) =>
+                    onChangeAddress({ complexName: e.target.value })
+                  }
+                  placeholder="e.g., Bendor Ridge Estate"
+                  className="w-full rounded-xl border border-white/20 bg-[#06142E] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/30"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="suburb-name"
+                  className="block text-xs font-bold text-slate-200 mb-1"
+                >
+                  Suburb (Polokwane) <span className="text-[#FFD100]">*</span>
+                </label>
+                <input
+                  id="suburb-name"
+                  type="text"
+                  value={suburb}
+                  onChange={(e) => {
+                    onChangeAddress({ suburb: e.target.value });
+                    setValidationError(null);
+                  }}
+                  placeholder="e.g., Bendor Park, Flora Park, Polokwane Central"
+                  className="w-full rounded-xl border border-white/20 bg-[#06142E] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/30"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Date Selector Card */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4">
+      <div className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/35 p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#0066CC]" />
-            <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A]">
+            <Calendar className="w-5 h-5 text-[#00A8E8]" />
+            <h2 className="text-base sm:text-lg font-extrabold text-white">
               Choose Date
             </h2>
           </div>
-          <span className="text-xs font-semibold text-slate-500">
-            Estimated job time: ~{formatDuration(Math.max(30, totalDurationMins))}
+          <span className="text-xs font-semibold text-[#93C5FD]">
+            Estimated wash time: ~{formatDuration(Math.max(30, totalDurationMins))}
           </span>
         </div>
 
-        {/* Horizontal 14-day picker */}
         <div className="-mx-1 px-1 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {days.map((day) => {
             const isSelected = day.dateKey === selectedDate;
@@ -161,39 +381,38 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
                 }}
                 className={`w-[68px] shrink-0 rounded-xl border py-2.5 px-1.5 flex flex-col items-center gap-1 transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-[#0066CC] text-white border-[#0052A3] shadow-sm'
+                    ? 'bg-[#00A8E8] text-[#06142E] border-[#38BDF8] shadow-sm'
                     : day.status === 'full'
-                    ? 'bg-slate-50 text-slate-400 border-slate-200'
-                    : 'bg-white text-[#0F172A] border-slate-200 hover:bg-[#E6F2FF] hover:border-[#93C5FD]'
+                    ? 'bg-[#06142E]/40 text-slate-500 border-white/10'
+                    : 'bg-[#06142E]/80 text-white border-white/15 hover:border-[#00A8E8]'
                 }`}
               >
                 <span
-                  className={`text-[10px] font-bold uppercase ${
-                    isSelected ? 'text-blue-100' : 'text-slate-500'
+                  className={`text-[10px] font-extrabold uppercase ${
+                    isSelected ? 'text-[#06142E]/80' : 'text-[#93C5FD]'
                   }`}
                 >
                   {day.isToday ? 'Today' : day.weekdayShort}
                 </span>
-                <span className="text-lg font-extrabold leading-none tabular-nums">
+                <span className="text-lg font-black leading-none tabular-nums">
                   {day.dayNumber}
                 </span>
                 <span
-                  className={`text-[10px] font-semibold ${
-                    isSelected ? 'text-blue-100' : 'text-slate-400'
+                  className={`text-[10px] font-bold ${
+                    isSelected ? 'text-[#06142E]/75' : 'text-slate-400'
                   }`}
                 >
                   {day.monthShort}
                 </span>
-                {/* Availability indicator dot */}
                 <span
                   className={`w-2 h-2 rounded-full mt-0.5 ${
                     day.status === 'full'
                       ? 'bg-red-400'
                       : day.status === 'limited'
-                      ? 'bg-[#FACC15]'
+                      ? 'bg-[#FFD100]'
                       : isSelected
-                      ? 'bg-emerald-300'
-                      : 'bg-emerald-500'
+                      ? 'bg-[#06142E]'
+                      : 'bg-emerald-400'
                   }`}
                   title={`${day.availableCount} slots open`}
                 />
@@ -202,12 +421,12 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-500 flex-wrap">
+        <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-300 flex-wrap">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Open
+            <span className="w-2 h-2 rounded-full bg-emerald-400" /> Open
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#FACC15]" /> Limited
+            <span className="w-2 h-2 rounded-full bg-[#FFD100]" /> Limited
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-red-400" /> Full / Blocked
@@ -216,34 +435,35 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
       </div>
 
       {/* Smart Time-Slot Picker Card */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4">
+      <div className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/35 p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-2 flex-wrap">
           <div>
             <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-[#0066CC]" />
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A]">
-                Available Arrival Slots — {formatDisplayDate(selectedDate)}
+              <Clock className="w-5 h-5 text-[#00A8E8]" />
+              <h2 className="text-base sm:text-lg font-extrabold text-white">
+                Available Time Slots — {formatDisplayDate(selectedDate)}
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Includes 30-minute mobile travel buffer between jobs • Closes at 18:00
+            <p className="text-xs text-[#93C5FD] mt-0.5">
+              {isHouseCall
+                ? 'Includes 30-minute Polokwane travel buffer • Closes at 18:00'
+                : 'Fast bay turnaround at our Polokwane Wash Bay • Closes at 18:00'}
             </p>
           </div>
-          <span className="inline-flex items-center rounded-full bg-[#E6F2FF] text-[#0052A3] px-2.5 py-1 text-xs font-bold tabular-nums">
+          <span className="inline-flex items-center rounded-full bg-[#00A8E8]/20 border border-[#00A8E8]/40 text-[#FFD100] px-2.5 py-1 text-xs font-extrabold tabular-nums">
             {availableSlotsCount} open
           </span>
         </div>
 
-        {availableSlotsCount === 0 ? (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-center space-y-2.5">
+        {availableSlotsCount === 0 && (
+          <div className="rounded-xl bg-amber-500/15 border border-amber-400/40 p-4 text-center space-y-2.5">
             <div className="space-y-1">
-              <p className="text-sm font-bold text-amber-950">
+              <p className="text-sm font-bold text-[#FFD100]">
                 No slots left on {formatDisplayDate(selectedDate)} for a{' '}
-                {formatDuration(Math.max(30, totalDurationMins))} job.
+                {formatDuration(Math.max(30, totalDurationMins))} wash.
               </p>
-              <p className="text-xs text-amber-800">
-                Existing bookings (with 30-min travel buffer) fill this day. Pick another
-                date with a green availability dot.
+              <p className="text-xs text-amber-100">
+                Select another date with a green availability dot above.
               </p>
             </div>
             {nextAvailableDay && (
@@ -254,7 +474,7 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
                   onChangeTime('', '');
                   setValidationError(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0066CC] hover:bg-[#0052A3] text-white text-xs font-extrabold shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFD100] hover:bg-[#FACC15] text-[#06142E] text-xs font-extrabold cursor-pointer"
               >
                 <span>
                   Jump to {formatDisplayDate(nextAvailableDay.dateKey)} (
@@ -264,7 +484,7 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
               </button>
             )}
           </div>
-        ) : null}
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
           {daySlots.map((slot) => {
@@ -280,25 +500,25 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
                 }}
                 className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
                   isSelected
-                    ? 'bg-[#0066CC] text-white border-[#0052A3] shadow-sm ring-2 ring-[#0066CC]/25 cursor-pointer'
+                    ? 'bg-[#FFD100] text-[#06142E] border-[#FFD100] shadow-md cursor-pointer'
                     : slot.available
-                    ? 'bg-white text-[#0F172A] border-slate-200 hover:bg-[#E6F2FF] hover:border-[#0066CC] cursor-pointer'
-                    : 'bg-slate-100/90 text-slate-400 border-slate-200 cursor-not-allowed'
+                    ? 'bg-[#06142E]/80 text-white border-white/15 hover:bg-[#0066CC]/35 hover:border-[#00A8E8] cursor-pointer'
+                    : 'bg-[#06142E]/35 text-slate-500 border-white/5 cursor-not-allowed'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-sm font-extrabold tabular-nums">
+                  <span className="text-sm font-black tabular-nums">
                     {slot.startTime}
                   </span>
-                  {isSelected && <CheckCircle2 className="w-4 h-4 text-[#FACC15]" />}
+                  {isSelected && <CheckCircle2 className="w-4 h-4 text-[#06142E]" />}
                 </div>
                 <p
-                  className={`text-[11px] font-medium mt-0.5 truncate tabular-nums ${
+                  className={`text-[11px] font-semibold mt-0.5 truncate tabular-nums ${
                     isSelected
-                      ? 'text-blue-100'
+                      ? 'text-[#06142E]/80'
                       : slot.available
-                      ? 'text-slate-500'
-                      : 'text-slate-400'
+                      ? 'text-[#93C5FD]'
+                      : 'text-slate-500'
                   }`}
                 >
                   {slot.available
@@ -311,135 +531,8 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
         </div>
       </div>
 
-      {/* Service Address & Mobile Dispatch GPS Card */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#0066CC]" />
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A]">
-                Service Address (Mobile Dispatch)
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Where should the City Splash mobile unit come to?
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLocateMe}
-            disabled={locating}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-[#0F172A] text-xs font-extrabold shadow-2xs transition-colors cursor-pointer shrink-0 disabled:opacity-70"
-          >
-            {locating ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Navigation className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {locating ? 'Getting GPS Pin...' : '📍 Use My Current GPS Location'}
-            </span>
-          </button>
-        </div>
-
-        {geoError && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-medium text-amber-900">
-            {geoError}
-          </div>
-        )}
-
-        {gpsCoords && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-emerald-900 font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                GPS Pin captured ({gpsCoords.lat}, {gpsCoords.lng})
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <a
-                href={buildGoogleMapsLink('', gpsCoords)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-bold text-[#0066CC] hover:underline"
-              >
-                <span>Preview Google Maps Pin</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-              <button
-                type="button"
-                onClick={() => onChangeGpsCoords(null)}
-                className="font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="street-address"
-              className="block text-xs sm:text-sm font-bold text-[#0F172A] mb-1"
-            >
-              Street Address <span className="text-[#DC2626]">*</span>
-            </label>
-            <input
-              id="street-address"
-              type="text"
-              value={streetAddress}
-              onChange={(e) => {
-                onChangeAddress({ streetAddress: e.target.value });
-                setValidationError(null);
-              }}
-              placeholder="e.g., 14 Jacaranda Drive"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#0066CC] focus:outline-none focus:ring-2 focus:ring-[#0066CC]/20"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="complex-name"
-              className="block text-xs sm:text-sm font-bold text-[#0F172A] mb-1"
-            >
-              Complex / Estate / Unit Name
-            </label>
-            <input
-              id="complex-name"
-              type="text"
-              value={complexName}
-              onChange={(e) => onChangeAddress({ complexName: e.target.value })}
-              placeholder="e.g., Unit 8, Palm View Estate"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#0066CC] focus:outline-none focus:ring-2 focus:ring-[#0066CC]/20"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="suburb-name"
-              className="block text-xs sm:text-sm font-bold text-[#0F172A] mb-1"
-            >
-              Suburb / Town <span className="text-[#DC2626]">*</span>
-            </label>
-            <input
-              id="suburb-name"
-              type="text"
-              value={suburb}
-              onChange={(e) => {
-                onChangeAddress({ suburb: e.target.value });
-                setValidationError(null);
-              }}
-              placeholder="e.g., Riverside, West Acres, Steiltes"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#0066CC] focus:outline-none focus:ring-2 focus:ring-[#0066CC]/20"
-            />
-          </div>
-        </div>
-      </div>
-
       {validationError && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm font-semibold text-[#DC2626]">
+        <div className="rounded-xl bg-red-500/15 border border-red-400/50 px-4 py-3 text-xs sm:text-sm font-semibold text-red-200">
           {validationError}
         </div>
       )}
@@ -449,7 +542,7 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-bold text-slate-700 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-white/20 bg-[#0B1F42] hover:bg-white/10 text-xs sm:text-sm font-bold text-white cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Services</span>
@@ -458,7 +551,7 @@ export const ScheduleLocationStep: React.FC<ScheduleLocationStepProps> = ({
         <button
           type="button"
           onClick={handleNext}
-          className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-[#0066CC] hover:bg-[#0052A3] text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-[#FFD100] hover:bg-[#FACC15] text-[#06142E] text-xs sm:text-sm font-black shadow-md cursor-pointer"
         >
           <span>Continue to Details</span>
           <ArrowRight className="w-4 h-4" />

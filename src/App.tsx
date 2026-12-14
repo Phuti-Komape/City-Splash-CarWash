@@ -8,13 +8,12 @@ import { OwnerAdminDashboard } from './components/OwnerAdminDashboard';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { ScheduleLocationStep } from './components/ScheduleLocationStep';
 import { StickyCartBar } from './components/StickyCartBar';
-import { getAllServices } from './data/services';
+import { MN_WASHOUSE_INFO, getAllServices } from './data/services';
 import {
   BlockedSlot,
   Booking,
   BookingLineItem,
   BookingStatus,
-  CustomQuoteRequest,
   GpsCoords,
   PaymentMethod,
   PriceOverrides,
@@ -36,7 +35,7 @@ type CustomerStep = 1 | 2 | 3 | 4;
 
 const STEP_LABELS: { step: CustomerStep; label: string }[] = [
   { step: 1, label: 'Services' },
-  { step: 2, label: 'Date & Location' },
+  { step: 2, label: 'Schedule' },
   { step: 3, label: 'Details' },
   { step: 4, label: 'Confirmed' },
 ];
@@ -56,11 +55,11 @@ export function App() {
 
   // Customer Quote Builder State
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [customQuote, setCustomQuote] = useState<CustomQuoteRequest | null>(null);
+  const [isHouseCall, setIsHouseCall] = useState(false);
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
   const [lastAddedKey, setLastAddedKey] = useState(0);
 
-  // Step 2: Schedule & Dispatch State
+  // Step 2: Schedule & Location State
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateKey());
   const [selectedStartTime, setSelectedStartTime] = useState('');
   const [selectedEndTime, setSelectedEndTime] = useState('');
@@ -73,7 +72,8 @@ export function App() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card-speedpoint');
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>('card-speedpoint');
   const [waterAndPowerConfirmed, setWaterAndPowerConfirmed] = useState(false);
 
   // Step 4: Latest created booking
@@ -110,8 +110,6 @@ export function App() {
           quantity: qty,
           unitPrice: service.price,
           durationMins: service.durationMins,
-          isQuote: service.isQuote,
-          pricePrefix: service.pricePrefix,
         });
       }
     }
@@ -119,48 +117,51 @@ export function App() {
   }, [allServices, quantities]);
 
   const cartSummary = useMemo(() => {
-    const itemCount =
-      selectedItems.reduce((sum, item) => sum + item.quantity, 0) +
-      (customQuote ? 1 : 0);
-    const totalPrice = selectedItems.reduce(
-      (sum, item) => sum + (item.isQuote ? 0 : item.unitPrice * item.quantity),
+    const itemCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
+    const servicesSubtotal = selectedItems.reduce(
+      (sum, item) => sum + item.unitPrice * item.quantity,
       0
     );
-    const rawDuration =
-      selectedItems.reduce(
-        (sum, item) => sum + item.durationMins * item.quantity,
-        0
-      ) + (customQuote ? 60 : 0);
-    const hasQuoteItems =
-      Boolean(customQuote) || selectedItems.some((item) => item.isQuote);
+    const houseCallFee =
+      isHouseCall && itemCount > 0 ? MN_WASHOUSE_INFO.houseCallFee : 0;
+    const totalPrice = servicesSubtotal + houseCallFee;
+    const totalDurationMins = selectedItems.reduce(
+      (sum, item) => sum + item.durationMins * item.quantity,
+      0
+    );
 
     return {
       totalCount: itemCount,
+      servicesSubtotal,
+      houseCallFee,
       totalPrice,
-      totalDurationMins: rawDuration,
-      hasQuoteItems,
+      totalDurationMins,
     };
-  }, [selectedItems, customQuote]);
+  }, [selectedItems, isHouseCall]);
 
   const fullAddress = useMemo(() => {
+    if (!isHouseCall) {
+      return MN_WASHOUSE_INFO.washBayAddress;
+    }
     return [streetAddress.trim(), complexName.trim(), suburb.trim()]
       .filter(Boolean)
       .join(', ');
-  }, [streetAddress, complexName, suburb]);
+  }, [isHouseCall, streetAddress, complexName, suburb]);
 
   const pendingCount = useMemo(
     () => bookings.filter((b) => b.status === 'Pending').length,
     [bookings]
   );
 
-  // Keep selectedEndTime & slot validity automatically synced if duration/bookings/blocks change
+  // Keep selectedEndTime & slot validity automatically synced
   useEffect(() => {
     if (!selectedStartTime) return;
     const slots = computeDayTimeSlots(
       selectedDate,
       cartSummary.totalDurationMins,
       bookings,
-      blockedSlots
+      blockedSlots,
+      isHouseCall
     );
     const matching = slots.find(
       (s) => s.startTime === selectedStartTime && s.available
@@ -178,6 +179,7 @@ export function App() {
     cartSummary.totalDurationMins,
     bookings,
     blockedSlots,
+    isHouseCall,
   ]);
 
   const handleUpdateQuantity = (serviceId: string, delta: number) => {
@@ -201,7 +203,7 @@ export function App() {
 
   const handleClearCart = () => {
     setQuantities({});
-    setCustomQuote(null);
+    setIsHouseCall(false);
   };
 
   const goToStep = (nextStep: CustomerStep) => {
@@ -220,19 +222,20 @@ export function App() {
       endTime: selectedEndTime,
       totalDurationMins: Math.max(30, cartSummary.totalDurationMins),
       items: selectedItems,
-      customQuote: customQuote ?? undefined,
+      isHouseCall,
+      houseCallFee: cartSummary.houseCallFee,
+      servicesSubtotal: cartSummary.servicesSubtotal,
       totalPrice: cartSummary.totalPrice,
-      hasQuoteItems: cartSummary.hasQuoteItems,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
-      streetAddress: streetAddress.trim(),
-      complexName: complexName.trim(),
-      suburb: suburb.trim(),
+      streetAddress: isHouseCall ? streetAddress.trim() : 'MN WASHOUSE Wash Bay',
+      complexName: isHouseCall ? complexName.trim() : '',
+      suburb: isHouseCall ? suburb.trim() : 'Polokwane Central',
       fullAddress,
-      gpsCoords: gpsCoords ?? undefined,
+      gpsCoords: isHouseCall ? gpsCoords ?? undefined : undefined,
       notes: notes.trim(),
       paymentMethod,
-      waterAndPowerConfirmed,
+      waterAndPowerConfirmed: isHouseCall ? waterAndPowerConfirmed : true,
       status: 'Pending',
     };
 
@@ -243,7 +246,7 @@ export function App() {
 
   const handleBookAnother = () => {
     setQuantities({});
-    setCustomQuote(null);
+    setIsHouseCall(false);
     setSelectedDate(getTodayDateKey());
     setSelectedStartTime('');
     setSelectedEndTime('');
@@ -292,7 +295,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen flex flex-col bg-[#06142E] text-white">
       <Header
         mode={mode}
         onModeChange={(nextMode) => {
@@ -316,7 +319,7 @@ export function App() {
             {/* Step Progress Bar */}
             <nav
               aria-label="Booking progress"
-              className="rounded-2xl bg-white border border-slate-200 px-3 py-2.5 shadow-2xs"
+              className="rounded-2xl bg-[#0B1F42] border border-[#00A8E8]/30 px-3 py-2.5 shadow-sm"
             >
               <ol className="grid grid-cols-4 gap-1 sm:gap-2">
                 {STEP_LABELS.map((item) => {
@@ -331,26 +334,28 @@ export function App() {
                         disabled={!canJumpBack}
                         onClick={() => canJumpBack && goToStep(item.step)}
                         className={`w-full flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-1.5 rounded-xl px-1 sm:px-2.5 py-1.5 text-center sm:text-left transition-colors ${
-                          canJumpBack ? 'cursor-pointer hover:bg-slate-50' : 'cursor-default'
+                          canJumpBack
+                            ? 'cursor-pointer hover:bg-white/5'
+                            : 'cursor-default'
                         }`}
                       >
                         <span
-                          className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
+                          className={`w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums ${
                             isDone
-                              ? 'bg-emerald-500 text-white'
+                              ? 'bg-emerald-400 text-[#06142E]'
                               : isCurrent
-                              ? 'bg-[#0066CC] text-white'
-                              : 'bg-slate-100 text-slate-400'
+                              ? 'bg-[#FFD100] text-[#06142E]'
+                              : 'bg-white/10 text-slate-400'
                           }`}
                         >
-                          {isDone ? <Check className="w-3.5 h-3.5" /> : item.step}
+                          {isDone ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : item.step}
                         </span>
                         <span
-                          className={`text-[10px] sm:text-xs font-bold leading-tight truncate max-w-full ${
+                          className={`text-[10px] sm:text-xs font-extrabold leading-tight truncate max-w-full ${
                             isCurrent
-                              ? 'text-[#0066CC]'
+                              ? 'text-[#FFD100]'
                               : isDone
-                              ? 'text-[#0F172A]'
+                              ? 'text-white'
                               : 'text-slate-400'
                           }`}
                         >
@@ -367,9 +372,9 @@ export function App() {
               <QuoteBuilder
                 quantities={quantities}
                 priceOverrides={priceOverrides}
-                customQuote={customQuote}
+                isHouseCall={isHouseCall}
+                onToggleHouseCall={setIsHouseCall}
                 onUpdateQuantity={handleUpdateQuantity}
-                onSaveCustomQuote={setCustomQuote}
                 lastAddedId={lastAddedId}
                 lastAddedKey={lastAddedKey}
               />
@@ -380,12 +385,14 @@ export function App() {
                 totalDurationMins={cartSummary.totalDurationMins}
                 bookings={bookings}
                 blockedSlots={blockedSlots}
+                isHouseCall={isHouseCall}
                 selectedDate={selectedDate}
                 selectedStartTime={selectedStartTime}
                 streetAddress={streetAddress}
                 complexName={complexName}
                 suburb={suburb}
                 gpsCoords={gpsCoords}
+                onToggleHouseCall={setIsHouseCall}
                 onChangeDate={setSelectedDate}
                 onChangeTime={(start, end) => {
                   setSelectedStartTime(start);
@@ -407,9 +414,9 @@ export function App() {
             {step === 3 && (
               <CustomerDetailsStep
                 selectedItems={selectedItems}
-                customQuote={customQuote}
+                isHouseCall={isHouseCall}
+                houseCallFee={cartSummary.houseCallFee}
                 totalPrice={cartSummary.totalPrice}
-                hasQuoteItems={cartSummary.hasQuoteItems}
                 totalDurationMins={cartSummary.totalDurationMins}
                 selectedDate={selectedDate}
                 selectedStartTime={selectedStartTime}
@@ -465,13 +472,13 @@ export function App() {
       {mode === 'customer' && step === 1 && (
         <StickyCartBar
           selectedItems={selectedItems}
-          customQuote={customQuote}
+          isHouseCall={isHouseCall}
+          houseCallFee={cartSummary.houseCallFee}
           totalCount={cartSummary.totalCount}
           totalPrice={cartSummary.totalPrice}
           totalDurationMins={cartSummary.totalDurationMins}
-          hasQuoteItems={cartSummary.hasQuoteItems}
           onUpdateQuantity={handleUpdateQuantity}
-          onRemoveCustomQuote={() => setCustomQuote(null)}
+          onToggleHouseCall={setIsHouseCall}
           onClearAll={handleClearCart}
           onContinue={() => goToStep(2)}
         />

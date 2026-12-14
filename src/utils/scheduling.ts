@@ -1,4 +1,4 @@
-import { CITY_SPLASH_INFO, getPaymentMethodLabel } from '../data/services';
+import { MN_WASHOUSE_INFO, getPaymentMethodLabel } from '../data/services';
 import { BlockedSlot, Booking } from '../types';
 
 export function formatRand(amount: number): string {
@@ -74,11 +74,11 @@ export function computeDayTimeSlots(
   dateKey: string,
   requiredDurationMins: number,
   bookings: Booking[],
-  blockedSlots: BlockedSlot[]
+  blockedSlots: BlockedSlot[],
+  isHouseCall = false
 ): TimeSlotAvailability[] {
   const effectiveDuration = Math.max(30, requiredDurationMins);
-  const closeMins = CITY_SPLASH_INFO.closeHour * 60;
-  const buffer = CITY_SPLASH_INFO.travelBufferMins;
+  const closeMins = MN_WASHOUSE_INFO.closeHour * 60;
 
   const activeBookings = bookings.filter(
     (b) => b.date === dateKey && b.status !== 'Cancelled'
@@ -88,7 +88,11 @@ export function computeDayTimeSlots(
 
   const slots: TimeSlotAvailability[] = [];
 
-  for (let hour = CITY_SPLASH_INFO.openHour; hour < CITY_SPLASH_INFO.closeHour; hour++) {
+  for (
+    let hour = MN_WASHOUSE_INFO.openHour;
+    hour < MN_WASHOUSE_INFO.closeHour;
+    hour++
+  ) {
     const startMins = hour * 60;
     const endMins = startMins + effectiveDuration;
     const startTime = minutesToTimeString(startMins);
@@ -137,7 +141,11 @@ export function computeDayTimeSlots(
     const overlappingBooking = activeBookings.find((bk) => {
       const bStart = timeStringToMinutes(bk.startTime);
       const bEnd = timeStringToMinutes(bk.endTime);
-      // 30-minute travel buffer before and after mobile appointments
+      // 30-minute travel buffer when either job is a mobile House Call; 15-minute turnaround at bay
+      const buffer =
+        isHouseCall || bk.isHouseCall
+          ? MN_WASHOUSE_INFO.travelBufferMins
+          : MN_WASHOUSE_INFO.bayTurnaroundMins;
       return startMins < bEnd + buffer && endMins + buffer > bStart;
     });
 
@@ -147,7 +155,10 @@ export function computeDayTimeSlots(
         startTime,
         endTime,
         available: false,
-        reason: 'Booked / travel buffer',
+        reason:
+          isHouseCall || overlappingBooking.isHouseCall
+            ? 'Booked / travel buffer'
+            : 'Bay booked',
       });
       continue;
     }
@@ -177,7 +188,8 @@ export interface CalendarDaySummary {
 export function getNext14DaysAvailability(
   requiredDurationMins: number,
   bookings: Booking[],
-  blockedSlots: BlockedSlot[]
+  blockedSlots: BlockedSlot[],
+  isHouseCall = false
 ): CalendarDaySummary[] {
   const today = new Date();
   const days: CalendarDaySummary[] = [];
@@ -185,7 +197,13 @@ export function getNext14DaysAvailability(
   for (let i = 0; i < 14; i++) {
     const d = addDays(today, i);
     const dateKey = toDateKey(d);
-    const slots = computeDayTimeSlots(dateKey, requiredDurationMins, bookings, blockedSlots);
+    const slots = computeDayTimeSlots(
+      dateKey,
+      requiredDurationMins,
+      bookings,
+      blockedSlots,
+      isHouseCall
+    );
     const availableCount = slots.filter((s) => s.available).length;
     const totalCount = slots.length;
 
@@ -210,7 +228,7 @@ export function getNext14DaysAvailability(
 
 export function normalizeSouthAfricanPhoneForWhatsApp(raw: string): string {
   const digits = raw.replace(/\D/g, '');
-  if (!digits) return CITY_SPLASH_INFO.whatsappNumberE164;
+  if (!digits) return MN_WASHOUSE_INFO.whatsappNumberE164;
   if (digits.startsWith('27') && digits.length >= 11) {
     return digits;
   }
@@ -242,71 +260,75 @@ export function isValidSouthAfricanPhone(raw: string): boolean {
   );
 }
 
-export function buildGoogleMapsLink(address: string, coords?: { lat: number; lng: number }): string {
+export function buildGoogleMapsLink(
+  address: string,
+  coords?: { lat: number; lng: number }
+): string {
   const query = coords ? `${coords.lat},${coords.lng}` : address;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export function buildCustomerWhatsAppUrl(booking: Booking): string {
-  const mapsUrl = buildGoogleMapsLink(booking.fullAddress, booking.gpsCoords);
+  const mapsUrl = buildGoogleMapsLink(
+    booking.isHouseCall ? booking.fullAddress : 'Polokwane Town Centre, Limpopo',
+    booking.gpsCoords
+  );
+
   const itemsLines = booking.items.map((item) => {
-    if (item.isQuote) {
-      return `• ${item.quantity}x ${item.name} (Custom Quote)`;
-    }
     const subtotal = item.unitPrice * item.quantity;
-    const prefix = item.pricePrefix ? `${item.pricePrefix}` : '';
-    return `• ${item.quantity}x ${item.name} — ${prefix}${formatRand(subtotal)}`;
+    return `• ${item.quantity}x ${item.name} — ${formatRand(subtotal)}`;
   });
 
-  if (booking.customQuote) {
+  if (booking.isHouseCall) {
     itemsLines.push(
-      `• Custom Site Quote: ${booking.customQuote.propertyType}${
-        booking.customQuote.sizeOrRooms ? ` (${booking.customQuote.sizeOrRooms})` : ''
-      }`
+      `• House Call (Mobile Service — Polokwane) — +${formatRand(booking.houseCallFee)}`
     );
   }
 
-  const totalText = booking.hasQuoteItems
-    ? booking.totalPrice > 0
-      ? `${formatRand(booking.totalPrice)} + Custom Quote item(s)`
-      : 'Custom Quote on Inspection'
-    : formatRand(booking.totalPrice);
-
   const lines = [
-    `*NEW BOOKING — CITY SPLASH* 💦`,
+    `*NEW BOOKING — MN WASHOUSE* 🚗✨`,
     `*Ref:* #${booking.ref}`,
+    `*Service Type:* ${
+      booking.isHouseCall
+        ? 'House Call — Mobile Service (+R30)'
+        : 'Wash Bay Visit (Polokwane, close to Town)'
+    }`,
     ``,
     `*Customer:* ${booking.customerName}`,
     `*WhatsApp:* ${booking.customerPhone}`,
     `*Date:* ${formatDisplayDate(booking.date)}`,
-    `*Time Window:* ${booking.startTime} – ${booking.endTime} (~${formatDuration(booking.totalDurationMins)})`,
+    `*Time Window:* ${booking.startTime} – ${booking.endTime} (~${formatDuration(
+      booking.totalDurationMins
+    )})`,
     ``,
-    `*Service Address:*`,
+    booking.isHouseCall ? `*House Call Address (Polokwane):*` : `*Wash Bay Location:*`,
     `${booking.fullAddress}`,
     `*Google Maps Pin:* ${mapsUrl}`,
     ``,
     `*Selected Services:*`,
     ...itemsLines,
     ``,
-    `*Estimated Total:* ${totalText}`,
+    `*Total:* ${formatRand(booking.totalPrice)}`,
     `*Payment Method:* ${getPaymentMethodLabel(booking.paymentMethod)}`,
-    `*Water Tap & Power Point:* Confirmed accessible`,
   ];
 
-  if (booking.customQuote?.details) {
-    lines.push(`*Custom Quote Notes:* ${booking.customQuote.details}`);
-  }
-  if (booking.notes.trim()) {
-    lines.push(`*Special Notes / Gate Code:* ${booking.notes.trim()}`);
+  if (booking.isHouseCall) {
+    lines.push(`*Water Tap & Power Point:* Confirmed accessible`);
   }
 
-  return `https://wa.me/${CITY_SPLASH_INFO.whatsappNumberE164}?text=${encodeURIComponent(
+  if (booking.notes.trim()) {
+    lines.push(`*Vehicle / Special Notes:* ${booking.notes.trim()}`);
+  }
+
+  return `${MN_WASHOUSE_INFO.whatsappBaseUrl}?text=${encodeURIComponent(
     lines.join('\n')
   )}`;
 }
 
 export function buildOwnerWhatsAppClientUrl(booking: Booking): string {
   const phone = normalizeSouthAfricanPhoneForWhatsApp(booking.customerPhone);
-  const message = `Hi ${booking.customerName}, this is City Splash! We are on our way to ${booking.fullAddress} for your ${booking.startTime} booking (#${booking.ref}).`;
+  const message = booking.isHouseCall
+    ? `Hi ${booking.customerName}, this is MN WASHOUSE! Our mobile team is on the way to ${booking.fullAddress} for your ${booking.startTime} House Call booking (#${booking.ref}).`
+    : `Hi ${booking.customerName}, this is MN WASHOUSE Polokwane! Your wash bay slot for ${booking.startTime} (#${booking.ref}) is confirmed. We look forward to seeing you!`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }

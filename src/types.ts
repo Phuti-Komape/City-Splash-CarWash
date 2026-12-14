@@ -1,39 +1,33 @@
 export type ServiceCategoryId =
-  | 'car-wash'
-  | 'couch-cleaning'
-  | 'mattress-cleaning'
-  | 'window-cleaning'
-  | 'carpet-cleaning'
-  | 'custom-quote';
-
-export type WindowVisualType =
-  | 'small-window'
-  | 'medium-window'
-  | 'large-window'
-  | 'sliding-door';
-
-export type PromoBadgeType = 'FULL VALET' | 'EXTRAS' | 'ADD ONS' | 'CUSTOM QUOTE';
+  | 'vehicle-wash'
+  | 'special-packages'
+  | 'additional-services';
 
 export interface ServiceItem {
   id: string;
-  categoryId: Exclude<ServiceCategoryId, 'custom-quote'>;
+  categoryId: ServiceCategoryId;
   groupId: string;
   name: string;
   price: number;
   durationMins: number;
   description?: string;
-  badge?: PromoBadgeType;
-  isQuote?: boolean;
-  pricePrefix?: string;
-  windowVisual?: WindowVisualType;
+  tier?: 'Basic Wash' | 'Full Wash';
+  vehicleType?: string;
+  badge?: string;
+}
+
+export interface VehicleWashRow {
+  vehicleType: string;
+  examples?: string;
+  basicServiceId: string;
+  fullServiceId: string;
 }
 
 export interface ServiceGroup {
   id: string;
   title: string;
-  promoPill?: PromoBadgeType;
-  highlightYellow?: boolean;
   subtitle?: string;
+  highlightYellow?: boolean;
   items: ServiceItem[];
 }
 
@@ -42,20 +36,7 @@ export interface ServiceCategory {
   shortLabel: string;
   title: string;
   subtitle: string;
-  indemnityNotice?: string;
   groups: ServiceGroup[];
-}
-
-export type CustomPropertyType =
-  | 'Carpet Cleaning'
-  | 'Residential Deep Cleaning'
-  | 'Commercial Cleaning'
-  | 'Industrial Deep Cleaning';
-
-export interface CustomQuoteRequest {
-  propertyType: CustomPropertyType;
-  sizeOrRooms: string;
-  details: string;
 }
 
 export interface GpsCoords {
@@ -79,8 +60,6 @@ export interface BookingLineItem {
   quantity: number;
   unitPrice: number;
   durationMins: number;
-  isQuote?: boolean;
-  pricePrefix?: string;
 }
 
 export interface Booking {
@@ -92,9 +71,10 @@ export interface Booking {
   endTime: string; // HH:MM
   totalDurationMins: number;
   items: BookingLineItem[];
-  customQuote?: CustomQuoteRequest;
+  isHouseCall: boolean;
+  houseCallFee: number;
+  servicesSubtotal: number;
   totalPrice: number;
-  hasQuoteItems: boolean;
   customerName: string;
   customerPhone: string;
   streetAddress: string;
